@@ -1,0 +1,186 @@
+generator client {
+  provider   = "prisma-client-js"
+  // Rust-free client: queries run through the pg driver adapter (see PrismaService). No native query engine to download.
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum OrderStatus {
+  DRAFT
+  SCRIPT_REVIEW
+  AWAITING_PAYMENT
+  PAID
+  GENERATING
+  READY
+  CANCELLED
+  EXPIRED
+  FAILED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum OrderSource {
+  PAID
+  ADMIN_COMP
+  CREDIT
+}
+
+enum PaymentStatus {
+  ACCEPTED        // grants access to the order (at most one per order)
+  REFUND_PENDING  // must be refunded (late payment, duplicate charge, failed order, admin/user request)
+  REFUNDED
+  REFUND_FAILED   // gave up after max attempts; needs an admin
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+model User {
+  id               String   @id @default(uuid())
+  telegramUserId   BigInt   @unique
+  languageCode     String   @default("hy")
+  createdAt        DateTime @default(now())
+  deletedAt        DateTime?
+  orders           Order[]
+  creditGrants     CreditGrant[]
+}
+
+model Order {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+  status        OrderStatus @default(DRAFT)
+  source        OrderSource @default(PAID)
+  priceStars    Int
+  childName     String?
+  pronunciation String?
+  details       String?
+  tone          String?
+  script        String?
+  templateId    String?
+  regenerations Int         @default(0)
+  scheduledFor  DateTime?
+  invoiceSentAt DateTime?
+  // For CREDIT orders: which grant paid for it (so the credit can be restored if generation fails for good).
+  creditGrantId String?
+  mediaKey      String?
+  mediaExpiresAt DateTime?
+  textScrubbedAt DateTime?
+  // /deleteme while the video was still being made: scrub as soon as generation ends.
+  scrubRequested Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  events        OrderEvent[]
+  payments      Payment[]
+  job           GenerationJob?
+
+  @@index([userId, status])
+  @@index([status, updatedAt])
+}
+
+model OrderEvent {
+  id        String       @id @default(uuid())
+  orderId   String
+  order     Order        @relation(fields: [orderId], references: [id])
+  from      OrderStatus?
+  to        OrderStatus
+  reason    String?
+  actorType String       @default("system")
+  actorId   String?
+  createdAt DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model Payment {
+  id                      String        @id @default(uuid())
+  orderId                 String
+  order                   Order         @relation(fields: [orderId], references: [id])
+  // UNIQUE: the idempotency key. A replayed successful_payment can never create a second row.
+  telegramPaymentChargeId String        @unique
+  providerPaymentChargeId String?
+  // Who actually paid (needed to refund). Normally the order owner.
+  payerTelegramUserId     BigInt
+  amountStars             Int
+  currency                String        @default("XTR")
+  status                  PaymentStatus @default(ACCEPTED)
+  refundReason            String?
+  refundAttempts          Int           @default(0)
+  lastRefundError         String?
+  refundedAt              DateTime?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  @@index([orderId])
+  @@index([status, updatedAt])
+}
+
+model GenerationJob {
+  id             String    @id @default(uuid())
+  orderId        String    @unique
+  order          Order     @relation(fields: [orderId], references: [id])
+  status         JobStatus @default(QUEUED)
+  attempts       Int       @default(0)
+  stage          String?
+  // Bumped by an admin retry so the queue gets a fresh job id (BullMQ ignores an existing id).
+  runNumber      Int       @default(1)
+  // Set right after the video was sent, so a retry after a crash never sends it twice.
+  deliveredAt    DateTime?
+  audioKey       String?
+  videoKey       String?
+  lastErrorCode  String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model CreditGrant {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  initial   Int
+  remaining Int
+  grantedBy BigInt
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AdminAction {
+  id         String    @id @default(uuid())
+  // The Telegram user id that ran (or tried to run) the command. For DENIED rows this is a non-admin.
+  actorTgId  BigInt
+  action     String
+  targetType String?
+  targetId   String?
+  // ATTEMPT (written BEFORE the command runs) -> OK | ERROR | INVALID | DENIED
+  outcome    String    @default("ATTEMPT")
+  // Only ids and numbers. Never free text.
+  meta       Json?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([actorTgId, createdAt])
+  @@index([action, createdAt])
+}
+
+model ProcessedUpdate {
+  updateId  BigInt   @id
+  createdAt DateTime @default(now())
+}
+
+model ConversationState {
+  userId    String   @id
+  step      String
+  orderId   String?
+  data      Json?
+  updatedAt DateTime @updatedAt
+}

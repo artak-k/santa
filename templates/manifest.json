@@ -1,0 +1,20 @@
+{
+  "default": "placeholder-fireplace",
+  "templates": [
+    {
+      "id": "placeholder-fireplace",
+      "description": "PLACEHOLDER. Replace with a real Ձմեռ պապ clip. Timeline: 0-3 s intro, 3-8 s loop, last 3 s outro. No close-up speaking mouth (no lip-sync in v1).",
+      "file": "placeholder-fireplace.mp4",
+      "introSeconds": 3,
+      "loopStartSeconds": 3,
+      "loopEndSeconds": 8,
+      "outroSeconds": 3,
+      "fps": 30,
+      "width": 720,
+      "height": 1280,
+      "audioDelaySeconds": 1,
+      "tailSeconds": 0.8,
+      "nameOverlay": { "x": "(w-text_w)/2", "y": "h*0.12", "fontSize": 84, "color": "white" }
+    }
+  ]
+}
