@@ -66,6 +66,8 @@ describe('application wiring', () => {
   it('HTTP hardening: oversized bodies are refused, no x-powered-by, safe headers', async () => {
     const big = await request(app.getHttpServer()).post('/telegram/webhook').send({ update_id: 1, pad: 'x'.repeat(300_000) });
     expect(big.status).toBe(413);
+    const gz = await request(app.getHttpServer()).post('/telegram/webhook').set('Content-Encoding', 'gzip').set('Content-Type', 'application/json').send('{}');
+    expect(gz.status).toBe(415);
     const ok = await request(app.getHttpServer()).get('/health');
     expect(ok.headers['x-powered-by']).toBeUndefined();
     expect(ok.headers['x-content-type-options']).toBe('nosniff');

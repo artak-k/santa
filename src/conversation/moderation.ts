@@ -13,9 +13,18 @@ const HAS_DIGIT = /\d/;
 /**
  * Conservative stems for threatening / scary / shaming content (violence, punishment, "naughty list").
  * This is a starting point, not a complete list: a native speaker must extend it before launch,
- * including profanity. Matching is by substring on lower-cased text.
+ * including profanity.
+ *
+ * A stem matches only at the START of a word (optionally after the verb prefixes կ- / չ-, so
+ * «կպատժեմ», «չի սպանի» are caught). Plain substring matching blocked ordinary words:
+ * «ձմեռնային» (winter) contains «մեռն», «Իսպանիա» contains «սպան».
+ * «վախեցն» (to frighten) is used instead of «վախեց» so the reassuring «մի՛ վախեցիր» passes.
  */
-export const BLOCKED_STEMS: readonly string[] = ['սպան', 'մեռն', 'մահան', 'պատժ', 'վախեց', 'սպառն', 'ծեծ', 'ատում եմ'];
+export const BLOCKED_STEMS: readonly string[] = ['սպան', 'մեռն', 'մահան', 'պատժ', 'վախեցն', 'սպառն', 'ծեծ', 'ատում եմ'];
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const stemPattern = (stem: string) => new RegExp(`(?:^|[^\\p{L}])(?:կ|չ)?${escapeRegex(stem.toLowerCase())}`, 'u');
+const BLOCKED_PATTERNS = BLOCKED_STEMS.map(stemPattern);
 
 export function moderateRules(text: string, extraStems: readonly string[] = []): ModerationVerdict {
   const reasons: string[] = [];
@@ -24,6 +33,6 @@ export function moderateRules(text: string, extraStems: readonly string[] = []):
   if (EMAIL.test(text)) reasons.push('EMAIL');
   if (URL_LIKE.test(text)) reasons.push('LINK');
   if (ADDRESS_WORD.test(text) && HAS_DIGIT.test(text)) reasons.push('ADDRESS');
-  if ([...BLOCKED_STEMS, ...extraStems].some((s) => lower.includes(s))) reasons.push('SCARY_OR_HARMFUL');
+  if ([...BLOCKED_PATTERNS, ...extraStems.map(stemPattern)].some((p) => p.test(lower))) reasons.push('SCARY_OR_HARMFUL');
   return { allowed: reasons.length === 0, reasons };
 }

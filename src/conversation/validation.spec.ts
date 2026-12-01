@@ -43,10 +43,22 @@ describe('moderateRules', () => {
     ['@someone_name', 'LINK'],
     ['ապրում է Արաբկիր փողոց 12', 'ADDRESS'],
     ['Ձմեռ պապը կպատժի քեզ', 'SCARY_OR_HARMFUL'],
+    ['Ձմեռ պապը քեզ կվախեցնի', 'SCARY_OR_HARMFUL'],
+    ['նա չի սպանի', 'SCARY_OR_HARMFUL'],
+    ['Մեռնելու ես', 'SCARY_OR_HARMFUL'],
+    ['(ծեծել)', 'SCARY_OR_HARMFUL'],
   ])('flags %p as %s', (text, reason) => {
     const r = moderateRules(text);
     expect(r.allowed).toBe(false);
     expect(r.reasons).toContain(reason);
+  });
+  it.each([
+    'Ձմեռնային արձակուրդները ուրախ անցկացրու։', // «ձմեռն» contains «մեռն»
+    'Մի՛ վախեցիր մթից, դու շատ քաջ ես։',
+    'Այս տարի գնացիր Իսպանիա։', // «Իսպանիա» contains «սպան»
+    'Ձմեռ պապը քեզ գրկում է։',
+  ])('does not flag ordinary text %p', (text) => {
+    expect(moderateRules(text)).toEqual({ allowed: true, reasons: [] });
   });
   it('supports extra configured stems and never echoes text', () => {
     const r = moderateRules('սա վատ բառ է', ['վատ բառ']);

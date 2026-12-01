@@ -8,7 +8,7 @@ All six build phases are implemented. **What is verified and what is not:**
 
 | Area | Verified how |
 |---|---|
-| Order state machine, conversation, payments, admin, pipeline, retention | 496 automated tests; 439 run anywhere, 57 need PostgreSQL/Redis (`TEST_DATABASE_URL`) |
+| Order state machine, conversation, payments, admin, pipeline, retention | 505 automated tests; 441 run anywhere, 57 need PostgreSQL/Redis (`TEST_DATABASE_URL`), 7 need FFmpeg installed |
 | Payment idempotency under concurrency, row locks, unique constraints, credits, retention, `/deleteme` | Tested on **real PostgreSQL 16** with truly concurrent requests |
 | BullMQ queue, retries with backoff, graceful shutdown, counters | Tested on **real Redis 7** |
 | Video rendering (FFmpeg, Armenian name, loop timing) | Tested with **real FFmpeg** (frames inspected) |
@@ -41,7 +41,7 @@ curl localhost:3000/health                 # {"status":"ok", database up, redis 
 ```
 Set `TELEGRAM_BOT_TOKEN` (from @BotFather) to talk to your bot. With `TELEGRAM_MODE=polling` no public URL is needed.
 
-> **Already ran `prisma migrate dev --name init` from an earlier version?** Your local migration has a different name than the one in this repo. Reset your local database (`docker compose down -v`), delete your own `prisma/migrations` copy and use the one shipped here, then run `migrate deploy`. Future schema changes: `npx prisma migrate dev --name <change>`.
+> **Already ran `prisma migrate dev --name init` from an earlier version?** Your local migration has a different name than the one in this repo. Reset your local database (`docker compose down -v`), delete your own `prisma/migrations` copy and use the one shipped here, then run `migrate deploy`. Future schema changes: `npx prisma migrate dev --name <change>`. **Do not create a new migration before 2026-12-01:** the shipped one is named `20261201000000_init`, and Prisma applies migrations in name order, so an earlier-dated one would run before the tables exist.
 
 ### Try the real voice and video without Telegram
 ```bash
@@ -109,10 +109,10 @@ Short version (full inventory in `docs/privacy.md`): child names, interests and 
 ## Tests
 
 ```bash
-npm test                        # 439 tests, no services needed (database suites are skipped)
+npm test                        # 441 tests, no services needed (database and FFmpeg suites are skipped)
 docker compose up -d postgres redis
 TEST_DATABASE_URL=postgresql://dzmer:dzmer@localhost:5432/postgres \
-TEST_REDIS_URL=redis://localhost:6379/15 npm test      # all 496
+TEST_REDIS_URL=redis://localhost:6379/15 npm test      # all 505 (FFmpeg suite also needs ffmpeg on PATH)
 npm run typecheck && npm run build
 ```
 `TEST_DATABASE_URL` must be a superuser connection: each test file creates and drops its own database. CI (`.github/workflows/ci.yml`) runs everything.
@@ -129,7 +129,7 @@ Customer pays about `PRICE_STARS × $0.02` and you receive about `× $0.013` (**
 
 - One API instance (per-user locking is in-process); no scheduled delivery (Dec 31 / Jan 6); no lip-sync.
 - Reconciliation against Telegram's own Stars transaction list is not automated (alerts include the charge id).
-- Dependency advisories remain in the NestJS 10 line (multer, body-parser, lodash via `@nestjs/*`); none are reachable here (no uploads, no `_.template`, JSON body limit set), and the fix is a major framework upgrade. Plan it after the season.
+- `npm audit` reports 28 advisories (Nov 2026), none fixable without a major upgrade. Most are in build/dev tooling (`@nestjs/cli`, angular-devkit, glob, tmp, webpack) and never run in production. The runtime ones are in the NestJS 10 line (multer, body-parser, qs, lodash via `@nestjs/*`); they are not reachable here: no uploads, no `_.template`, JSON body limit set, and compressed request bodies are refused with 415 before body-parser sees them. The fix is a major framework upgrade. Plan it after the season.
 - The moderation word list (`src/conversation/moderation.ts`) is a starting point; a native speaker must extend it. All Armenian copy (`locales/hy.json`) needs native review.
 
 ## More docs
